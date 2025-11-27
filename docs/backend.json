@@ -1,0 +1,297 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user within the PRAMUDA application.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the User entity." },
+        "name": { "type": "string", "description": "The user's full name." },
+        "email": { "type": "string", "description": "The user's email address.", "format": "email" },
+        "photoURL": { "type": "string", "description": "URL of the user's profile photo.", "format": "uri" },
+        "class": { "type": "string", "description": "The user's class or grade level." },
+        "role": { "type": "string", "description": "The user's role within the application ('admin', 'member')." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "level": { "type": "string", "description": "The user's scouting level (e.g., 'Penegak', 'Bantara', 'Laksana')." },
+        "ambalan": { "type": "string", "description": "The user's Ambalan name." },
+        "points": { "type": "number", "description": "The user's accumulated points. Denormalized for leaderboard queries." },
+        "badges": { "type": "array", "description": "An array of badge IDs the user has earned.", "items": { "type": "string" } }
+      },
+      "required": ["id", "name", "email", "role", "level", "ambalan", "points"]
+    },
+    "Announcement": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Announcement",
+      "type": "object",
+      "description": "Represents an announcement within the PRAMUDA application.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the Announcement entity." },
+        "title": { "type": "string", "description": "The title of the announcement." },
+        "content": { "type": "string", "description": "The content of the announcement." },
+        "authorId": { "type": "string", "description": "Reference to User. (Relationship: User 1:N Announcement)" },
+        "imageUrl": { "type": "string", "description": "URL of the announcement image.", "format": "uri" },
+        "createdAt": { "type": "object" },
+        "isPublished": { "type": "boolean", "description": "Indicates whether the announcement is published." }
+      },
+      "required": ["id", "title", "content", "authorId", "createdAt", "isPublished"]
+    },
+    "Event": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Event",
+      "type": "object",
+      "description": "Represents an event within the PRAMUDA application.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the Event entity." },
+        "name": { "type": "string", "description": "The name of the event." },
+        "description": { "type": "string", "description": "The description of the event." },
+        "location": { "type": "string", "description": "The location of the event." },
+        "date": { "type": "string", "description": "The date and time of the event.", "format": "date-time" },
+        "qrCodeString": { "type": "string", "description": "The QR code string for the event." },
+        "attendees": { "type": "array", "description": "References to Users. (Relationship: Event 1:N User)", "items": { "type": "string" } }
+      },
+      "required": ["id", "name", "description", "location", "date", "qrCodeString"]
+    },
+    "ForumPost": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ForumPost",
+      "type": "object",
+      "description": "Represents a forum post within the PRAMUDA application.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the ForumPost entity." },
+        "authorId": { "type": "string", "description": "Reference to User. (Relationship: User 1:N ForumPost)" },
+        "content": { "type": "string", "description": "The content of the forum post." },
+        "imageUrl": { "type": "string", "description": "URL of the forum post image.", "format": "uri" },
+        "createdAt": { "type": "string", "description": "The date and time the forum post was created.", "format": "date-time" },
+        "likes": { "type": "array", "description": "References to Users who liked the post. (Relationship: User N:N ForumPost)", "items": { "type": "string" } },
+        "comments": { "type": "array", "description": "References to Comments on the post. (Relationship: ForumPost 1:N Comment)", "items": { "type": "string" } }
+      },
+      "required": ["id", "authorId", "content", "createdAt"]
+    },
+    "Material": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Material",
+      "type": "object",
+      "description": "Represents a learning material within the PRAMUDA application.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the Material entity." },
+        "title": { "type": "string", "description": "The title of the learning material." },
+        "category": { "type": "string", "description": "The category of the learning material." },
+        "content": { "type": "string", "description": "The content of the learning material." },
+        "fileUrl": { "type": "string", "description": "URL of the learning material file.", "format": "uri" },
+        "videoUrl": { "type": "string", "description": "URL of the learning material video.", "format": "uri" }
+      },
+      "required": ["id", "title", "category", "content"]
+    },
+    "Comment": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Comment",
+      "type": "object",
+      "description": "Represents a comment on a forum post.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the Comment entity." },
+        "authorId": { "type": "string", "description": "Reference to User. (Relationship: User 1:N Comment)" },
+        "postId": { "type": "string", "description": "Reference to ForumPost. (Relationship: ForumPost 1:N Comment)" },
+        "content": { "type": "string", "description": "The content of the comment." },
+        "createdAt": { "type": "string", "description": "The date and time the comment was created.", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "postId", "content", "createdAt"]
+    },
+    "Badge": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Badge",
+      "type": "object",
+      "description": "Represents a digital badge (TKK).",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the Badge entity." },
+        "name": { "type": "string", "description": "Name of the badge" },
+        "description": { "type": "string", "description": "A short description of the badge and its requirements." },
+        "imageUrl": { "type": "string", "description": "URL for the badge image.", "format": "uri" },
+        "icon": { "type": "string", "description": "Name of the Lucide icon for the badge." }
+      },
+      "required": ["id", "name", "description", "icon"]
+    },
+    "SKUProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "SKUProgress",
+      "type": "object",
+      "description": "Represents a user's progress on a single SKU point.",
+      "properties": {
+        "userId": { "type": "string", "description": "The ID of the user." },
+        "level": { "type": "string", "description": "The SKU level (e.g., Bantara, Laksana)." },
+        "pointNumber": { "type": "number", "description": "The number of the point in the SKU list." },
+        "description": { "type": "string", "description": "The description of the SKU point." },
+        "isAchieved": { "type": "boolean", "description": "Whether the user has achieved this point." }
+      },
+      "required": ["userId", "level", "pointNumber", "description", "isAchieved"]
+    },
+    "SPGProgress": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "SPGProgress",
+      "type": "object",
+      "description": "Represents a user's progress on a single SPG point.",
+      "properties": {
+        "userId": { "type": "string", "description": "The ID of the user." },
+        "pointNumber": { "type": "number", "description": "The number of the point in the SPG list." },
+        "description": { "type": "string", "description": "The description of the SPG point." },
+        "isAchieved": { "type": "boolean", "description": "Whether the user has achieved this point." }
+      },
+      "required": ["userId", "pointNumber", "description", "isAchieved"]
+    },
+     "Ambalan": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Ambalan",
+      "type": "object",
+      "description": "Represents a male or female Ambalan unit.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the Ambalan entity." },
+        "name": { "type": "string", "description": "Name of the Ambalan (e.g., Sultan Adam, Dewi Sartika)." },
+        "description": { "type": "string", "description": "A short description of the Ambalan." }
+      },
+      "required": ["id", "name"]
+    },
+    "SKUDefinition": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "SKUDefinition",
+      "type": "object",
+      "description": "Defines a single point in the Syarat Kecakapan Umum (SKU).",
+      "properties": {
+        "id": { "type": "string" },
+        "level": { "type": "string", "enum": ["Bantara", "Laksana"] },
+        "pointNumber": { "type": "number" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "level", "pointNumber", "description"]
+    },
+    "SPGDefinition": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "SPGDefinition",
+      "type": "object",
+      "description": "Defines a single point in the Syarat Pramuka Garuda (SPG).",
+      "properties": {
+        "id": { "type": "string" },
+        "level": { "type": "string", "enum": ["Garuda"] },
+        "pointNumber": { "type": "number" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "level", "pointNumber", "description"]
+    }
+  },
+  "auth": { "providers": ["password", "google.com"] },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": { "$ref": "#/backend/entities/User" },
+          "description": "Stores all user information, including profile and points for efficient querying.",
+          "params": [{ "name": "userId", "description": "The unique identifier of the user." }]
+        }
+      },
+      {
+        "path": "/announcements/{announcementId}",
+        "definition": {
+          "entityName": "Announcement",
+          "schema": { "$ref": "#/backend/entities/Announcement" },
+          "description": "Stores global announcements. Accessible to all users for reading. Only accessible to admins for writing. Includes authorId",
+          "params": [{ "name": "announcementId", "description": "The unique identifier of the announcement." }]
+        }
+      },
+      {
+        "path": "/events/{eventId}",
+        "definition": {
+          "entityName": "Event",
+          "schema": { "$ref": "#/backend/entities/Event" },
+          "description": "Stores event information. Accessible to all users.",
+          "params": [{ "name": "eventId", "description": "The unique identifier of the event." }]
+        }
+      },
+      {
+        "path": "/forumPosts/{forumPostId}",
+        "definition": {
+          "entityName": "ForumPost",
+          "schema": { "$ref": "#/backend/entities/ForumPost" },
+          "description": "Stores forum posts. Includes authorId, enabling filtering by user.",
+          "params": [{ "name": "forumPostId", "description": "The unique identifier of the forum post." }]
+        }
+      },
+      {
+        "path": "/forumPosts/{forumPostId}/comments/{commentId}",
+        "definition": {
+          "entityName": "Comment",
+          "schema": { "$ref": "#/backend/entities/Comment" },
+          "description": "Stores comments for a forum post. Child collection of forumPosts. Includes authorId.",
+          "params": [
+            { "name": "forumPostId", "description": "The unique identifier of the forum post." },
+            { "name": "commentId", "description": "The unique identifier of the comment." }
+          ]
+        }
+      },
+      {
+        "path": "/materials/{materialId}",
+        "definition": {
+          "entityName": "Material",
+          "schema": { "$ref": "#/backend/entities/Material" },
+          "description": "Stores learning materials. Accessible to all users.",
+          "params": [{ "name": "materialId", "description": "The unique identifier of the learning material." }]
+        }
+      },
+      {
+        "path": "/badges/{badgeId}",
+        "definition": {
+          "entityName": "Badge",
+          "schema": { "$ref": "#/backend/entities/Badge" },
+          "description": "Stores information about digital badges (TKK). Accessible to all users.",
+          "params": [{ "name": "badgeId", "description": "The unique identifier of the badge." }]
+        }
+      },
+      {
+        "path": "/sku_progress/{progressId}",
+        "definition": {
+          "entityName": "SKUProgress",
+          "schema": { "$ref": "#/backend/entities/SKUProgress" },
+          "description": "Stores progress for each user on each SKU point.",
+          "params": [{ "name": "progressId", "description": "The unique identifier for the progress entry." }]
+        }
+      },
+      {
+        "path": "/spg_progress/{progressId}",
+        "definition": {
+          "entityName": "SPGProgress",
+          "schema": { "$ref": "#/backend/entities/SPGProgress" },
+          "description": "Stores progress for each user on each SPG point.",
+          "params": [{ "name": "progressId", "description": "The unique identifier for the progress entry." }]
+        }
+      },
+      {
+        "path": "/ambalans/{ambalanId}",
+        "definition": {
+            "entityName": "Ambalan",
+            "schema": { "$ref": "#/backend/entities/Ambalan" },
+            "description": "Stores Ambalan master data. Writable only by admins.",
+            "params": [{ "name": "ambalanId", "description": "The unique identifier for the Ambalan." }]
+        }
+      },
+      {
+        "path": "/sku_definitions/{definitionId}",
+        "definition": {
+            "entityName": "SKUDefinition",
+            "schema": { "$ref": "#/backend/entities/SKUDefinition" },
+            "description": "Stores the master list of SKU points. Publicly readable, admin writable.",
+            "params": [{ "name": "definitionId", "description": "Unique ID for the SKU point definition." }]
+        }
+      },
+      {
+        "path": "/spg_definitions/{definitionId}",
+        "definition": {
+            "entityName": "SPGDefinition",
+            "schema": { "$ref": "#/backend/entities/SPGDefinition" },
+            "description": "Stores the master list of SPG points. Publicly readable, admin writable.",
+            "params": [{ "name": "definitionId", "description": "Unique ID for the SPG point definition." }]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure has been updated to denormalize user profile data directly into the top-level user document. This change significantly improves query performance for features like the leaderboard. Added collections for `ambalans`, `sku_definitions`, and `spg_definitions` to serve as master data, manageable by admins, making the application more dynamic and configurable without code changes. All other collections remain as they were, maintaining structural segregation for public content, user-generated content, and administrative roles."
+  }
+}

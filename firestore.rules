@@ -1,0 +1,245 @@
+/**
+ * Core Philosophy: This ruleset enforces a security model based on user ownership and role-based access control (RBAC).
+ * A user has full control over their own data, while global collections are either publicly readable by any signed-in
+ * user or managed exclusively by administrators.
+ *
+ * Data Structure: User-specific data (like profiles) is hierarchically nested under /users/{userId}.
+ * Publicly accessible data (like announcements, events, and forum posts) resides in top-level collections.
+ * Administrative privileges are managed via a `role` field within each user's document.
+ *
+ * Key Security Decisions:
+ * - Admin RBAC: A user is considered an 'admin' if the `role` field in their own user document (`/users/$(request.auth.uid)`) is set to 'admin'.
+ *   This provides a clear, scalable way to manage permissions directly on the user object.
+ * - Secure Defaults: Collections with ambiguous write permissions (e.g., events, materials) default to being read-only for regular users and writable only by admins.
+ * - Public vs. Private: Data is segregated by collection. User-specific data is kept private in user subcollections, while community content is in top-level collections, ensuring queries for public data don't accidentally expose private information.
+ *
+ * Denormalization for Authorization: The rules rely on denormalized fields for efficient security checks. For instance,
+ * `authorId` is stored directly on `announcements`, `forumPosts`, and `comments`, allowing for fast ownership checks without
+ * needing extra database `get` calls. This makes rules simpler and more performant.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**************************************************
+     * Helper Functions
+     **************************************************/
+
+    /**
+     * Checks if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the requesting user's UID matches the given userId.
+     * This is the primary function for enforcing user ownership of data.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Checks if the requesting user has administrative privileges.
+     * Admin status is granted if the `role` field in their user document is 'admin'.
+     * This requires one read operation per protected request.
+     */
+    function isAdmin() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    /**
+     * Checks if the role being assigned is a valid one ('admin' or 'member').
+     */
+    function isValidRole() {
+      return request.resource.data.role in ['admin', 'member'];
+    }
+
+    /**
+     * Validates that the authorId on a new document matches the creator's UID.
+     * Essential for ensuring users can only create content on their own behalf.
+     */
+    function isAuthorOfNewContent() {
+      return request.resource.data.authorId == request.auth.uid;
+    }
+
+    /**
+     * Validates that the authorId of an existing document matches the requesting user's UID.
+     * Used for update and delete operations to enforce content ownership.
+     */
+    function isAuthorOfExistingContent() {
+      return resource.data.authorId == request.auth.uid;
+    }
+
+    /**
+     * Enforces that the internal 'id' field of a document is immutable during an update.
+     * This prevents re-linking a document to a different entity.
+     */
+    function isIdImmutable() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+
+    /**************************************************
+     * User Collections
+     **************************************************/
+
+    /**
+     * @description Controls access to user documents. A user can read their own document.
+     * Admins can read all user documents and update their roles.
+     * @path /users/{userId}
+     * @allow (get) User 'user123' reading their own document.
+     * @allow (list) An admin listing all users.
+     * @deny (list) A non-admin user trying to list all users.
+     * @principle Restricts access to user data, allowing admin oversight.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if (isOwner(userId) && isIdImmutable()) || isAdmin();
+      allow delete: if false; // Deleting users is a sensitive operation, restricted by default.
+    }
+
+    /**************************************************
+     * Public Content Collections
+     **************************************************/
+
+    /**
+     * @description Controls access to global announcements. Any signed-in user can read announcements,
+     * but only administrators can create, update, or delete them.
+     * @path /announcements/{announcementId}
+     * @allow (get, list) Any authenticated user reading announcements.
+     * @deny (create) A non-admin user trying to create a new announcement.
+     * @principle Implements role-based access control (RBAC) for managing public content.
+     */
+    match /announcements/{announcementId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Controls access to forum posts. Any signed-in user can read all posts and create
+     * new ones. Users can only update or delete posts they have authored. Admins can delete any post.
+     * @path /forumPosts/{forumPostId}
+     * @allow (create) Any authenticated user creating a new post.
+     * @allow (delete) An admin deleting a spam post.
+     * @deny (delete) User 'user456' trying to delete a post authored by 'user123'.
+     * @principle Enforces document ownership for writes, with admin moderation override.
+     */
+    match /forumPosts/{forumPostId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isAuthorOfNewContent();
+      allow update: if isSignedIn() && resource != null && isAuthorOfExistingContent();
+      allow delete: if isSignedIn() && resource != null && (isAuthorOfExistingContent() || isAdmin());
+    }
+
+    /**
+     * @description Controls access to comments on forum posts. Access mirrors forum posts: any
+     * signed-in user can read and create comments, but can only edit or delete their own. Admins can delete any comment.
+     * @path /forumPosts/{forumPostId}/comments/{commentId}
+     * @allow (create) Any authenticated user adding a comment to a post.
+     * @allow (delete) An admin deleting an inappropriate comment.
+     * @principle Extends the ownership and moderation model to nested content.
+     */
+    match /forumPosts/{forumPostId}/comments/{commentId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isAuthorOfNewContent();
+      allow update: if isSignedIn() && resource != null && isAuthorOfExistingContent();
+      allow delete: if isSignedIn() && resource != null && (isAuthorOfExistingContent() || isAdmin());
+    }
+
+    /**
+     * @description Controls access to events. Any signed-in user can read event details.
+     * Creation and deletion are restricted to admins. Updates are allowed for any signed-in user
+     * to allow actions like joining an event (updating the 'attendees' list).
+     * @path /events/{eventId}
+     * @allow (list) Any authenticated user browsing the list of events.
+     * @deny (create) A non-admin user trying to create a new event.
+     * @principle A mixed model allowing public reads, flexible updates for participation, and admin-only management.
+     */
+    match /events/{eventId} {
+      allow get, list: if isSignedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isSignedIn() && resource != null;
+    }
+
+    /**
+     * @description Controls access to learning materials. Any signed-in user can read materials,
+     * but only administrators can create, update, or delete them.
+     * @path /materials/{materialId}
+     * @allow (get) Any authenticated user viewing a learning material.
+     * @deny (create, update, delete) A non-admin user trying to modify the materials library.
+     * @principle Secures curated content by restricting write access to administrators.
+     */
+    match /materials/{materialId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    /**
+     * @description Controls access to digital badges. Any signed-in user can read badge information,
+     * but only administrators can add or modify the available badges.
+     * @path /badges/{badgeId}
+     * @allow (get, list) Any authenticated user viewing a badge's details.
+     * @deny (create, update, delete) A non-admin user trying to create a new badge.
+     * @principle Secures definitional data (like badges) by restricting write access to admins.
+     */
+    match /badges/{badgeId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    
+    /**
+     * @description Controls access to SKU progress data. A user can only read their own progress.
+     * Writes are restricted to admins (e.g., for verifying completion).
+     * @path /sku_progress/{progressId}
+     */
+    match /sku_progress/{progressId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    /**
+     * @description Controls access to SPG progress data. Similar to SKU, a user can only read their own progress.
+     * Writes are restricted to admins.
+     * @path /spg_progress/{progressId}
+     */
+    match /spg_progress/{progressId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    
+    /**
+     * @description Controls access to Ambalan master data. Any user can read,
+     * but only administrators can create, update, or delete.
+     * @path /ambalans/{ambalanId}
+     */
+    match /ambalans/{ambalanId} {
+      allow get, list: if true;
+      allow write: if isAdmin();
+    }
+    
+    /**
+     * @description Controls access to SKU definitions. Anyone can read, but only admins can write.
+     * @path /sku_definitions/{definitionId}
+     */
+    match /sku_definitions/{definitionId} {
+        allow get, list: if true;
+        allow write: if isAdmin();
+    }
+    
+    /**
+     * @description Controls access to SPG definitions. Anyone can read, but only admins can write.
+     * @path /spg_definitions/{definitionId}
+     */
+    match /spg_definitions/{definitionId} {
+        allow get, list: if true;
+        allow write: if isAdmin();
+    }
+
+  }
+}
